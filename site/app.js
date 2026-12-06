@@ -70,7 +70,7 @@ function latestByRegion(rows){
 }
 function nextCheck(source){
  const schedules={daily:[[18,17,[]],[21,47,[]]],weekly:[[17,37,[2,3]]],monthly:[[9,23,[5]],[14,53,[5,6]]]};
- const times=schedules[source.frequency];if(!times)return "未確認";
+ const times=source.id==="maff-produce-wholesale"?[[17,27,[]],[20,29,[]]]:schedules[source.frequency];if(!times)return "未確認";
  const now=Date.now(),tokyo=new Date(now+9*3600000),base=Date.UTC(tokyo.getUTCFullYear(),tokyo.getUTCMonth(),tokyo.getUTCDate());
  let next=[];
  for(let n=0;n<8;n++){const d=base+n*86400000;for(const [h,m,days] of times){if(days.length&&!days.includes(new Date(d).getUTCDay()))continue;const check=d+(h*60+m-540)*60000;if(check>now)next.push(check);}}

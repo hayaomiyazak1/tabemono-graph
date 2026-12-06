@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 JST = ZoneInfo("Asia/Tokyo")
 TARGET = Path(__file__).resolve().parents[1] / "site" / "data.json"
-ADAPTERS = {"retail": "retail", "vegetables": "maff_vegetables", "wholesale": "wholesale"}
+ADAPTERS = {"retail": "retail", "vegetables": "maff_vegetables", "wholesale": "wholesale", "maff-wholesale": "maff_wholesale"}
 
 def number(value):
     return type(value) in (int, float) and math.isfinite(value) and 0 < value <= 10_000_000

@@ -7,6 +7,8 @@ on:
   schedule:
     - cron: "17 9 * * *"     # 18:17 JST | 市場の日報（休市は前回値維持）
     - cron: "47 12 * * *"    # 21:47 JST | 市場の日報の遅延・訂正確認
+    - cron: "27 8 * * *"     # 17:27 JST | 農水省の青果卸売の日別調査
+    - cron: "29 11 * * *"    # 20:29 JST | 農水省の日別調査の遅延・訂正確認
     - cron: "37 8 * * 2,3"  # 17:37 JST | MAFF 火曜と翌水曜
     - cron: "23 0 * * 5"    # 09:23 JST | e-Stat 金曜の公表後
     - cron: "53 5 * * 5,6"  # 14:53 JST | e-Stat 金曜と土曜の再確認
@@ -14,7 +16,7 @@ on:
     inputs:
       source:
         type: choice
-        options: [all, retail, vegetables, wholesale, publish-only]
+        options: [all, retail, vegetables, wholesale, maff-wholesale, publish-only]
         default: all
       backfill:
         type: boolean
@@ -49,12 +51,13 @@ jobs:
         run: |
           case "$TRIGGER:$CRON" in
             "schedule:17 9 * * *"|"schedule:47 12 * * *") feeds=wholesale ;;
+            "schedule:27 8 * * *"|"schedule:29 11 * * *") feeds=maff-wholesale ;;
             "schedule:37 8 * * 2,3") feeds=vegetables ;;
             "schedule:23 0 * * 5"|"schedule:53 5 * * 5,6") feeds=retail ;;
             "workflow_dispatch:"*) case "$SOURCE" in
-              retail|vegetables|wholesale) feeds=$SOURCE ;;
+              retail|vegetables|wholesale|maff-wholesale) feeds=$SOURCE ;;
               publish-only) feeds='' ;;
-              *) feeds="retail vegetables wholesale" ;;
+              *) feeds="retail vegetables wholesale maff-wholesale" ;;
               esac ;;
             *) feeds='' ;;
           esac
