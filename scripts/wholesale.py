@@ -9,6 +9,7 @@ import io
 import math
 import re
 from statistics import median
+from time import sleep
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -86,10 +87,11 @@ def _read(url: str, *, allowed_missing: bool = False, ceiling: int = 56_000_000,
                 return None
             if error.code not in (408, 429, 500, 502, 503, 504) or attempt == retries-1:
                 raise
-        except OSError:
+        except OSError as error:
             if attempt == retries-1:
-                raise
-    raise RuntimeError(url)
+                raise RuntimeError(f"Could not read {url}: {error}") from error
+        sleep(attempt + 1)
+    raise RuntimeError(f"Could not read {url}")
 
 
 def _clean(s: str) -> str:
