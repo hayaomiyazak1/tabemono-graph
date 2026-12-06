@@ -1,0 +1,138 @@
+name: 価格データ更新・公開
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/**", "requirements.txt", ".github/workflows/prices.yml"]
+  schedule:
+    - cron: "17 9 * * *"     # 18:17 JST | 市場の日報（休市は前回値維持）
+    - cron: "47 12 * * *"    # 21:47 JST | 市場の日報の遅延・訂正確認
+    - cron: "37 8 * * 2,3"  # 17:37 JST | MAFF 火曜と翌水曜
+    - cron: "23 0 * * 5"    # 09:23 JST | e-Stat 金曜の公表後
+    - cron: "53 5 * * 5,6"  # 14:53 JST | e-Stat 金曜と土曜の再確認
+  workflow_dispatch:
+    inputs:
+      source:
+        type: choice
+        options: [all, retail, vegetables, wholesale, publish-only]
+        default: all
+      backfill:
+        type: boolean
+        description: "公式の過去データも再確認"
+        default: false
+
+permissions: {}
+concurrency:
+  group: tabemono-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: read
+    outputs:
+      publish: ${{ steps.hash.outputs.publish }}
+      failed_sources: ${{ steps.update.outputs.failed_sources }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Determine feeds
+        id: feeds
+        env:
+          TRIGGER: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          SOURCE: ${{ inputs.source }}
+        run: |
+          case "$TRIGGER:$CRON" in
+            "schedule:17 9 * * *"|"schedule:47 12 * * *") feeds=wholesale ;;
+            "schedule:37 8 * * 2,3") feeds=vegetables ;;
+            "schedule:23 0 * * 5"|"schedule:53 5 * * 5,6") feeds=retail ;;
+            "workflow_dispatch:"*) case "$SOURCE" in
+              retail|vegetables|wholesale) feeds=$SOURCE ;;
+              publish-only) feeds='' ;;
+              *) feeds="retail vegetables wholesale" ;;
+              esac ;;
+            *) feeds='' ;;
+          esac
+          echo "feeds=$feeds" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v6
+        if: steps.feeds.outputs.feeds != ''
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Retrieve and validate independent feeds
+        if: steps.feeds.outputs.feeds != ''
+        id: update
+        env:
+          FEEDS: ${{ steps.feeds.outputs.feeds }}
+          BACKFILL: ${{ inputs.backfill }}
+        run: |
+          python -m pip install -r requirements.txt
+          read -r -a feeds <<< "$FEEDS"
+          extra=(); if [[ "$BACKFILL" == true ]]; then extra+=(--backfill); fi
+          result=0
+          python scripts/update.py --source "${feeds[@]}" "${extra[@]}" || result=$?
+          # Exit 2 means individual feeds were rejected; publish healthy changes first, then mark run.
+          if [[ "$result" != 0 && "$result" != 2 ]]; then exit "$result"; fi
+      - name: Save validated history
+        run: |
+          git add site/data.json
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' \
+                -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+                commit -m 'データ: 公的な食材価格を更新'
+            git push origin HEAD:main
+          fi
+      - name: Validate site and compare with the live release
+        id: hash
+        env:
+          SITE: https://hayaomiyazak1.github.io/tabemono-graph/
+        run: |
+          test -s site/index.html
+          test -s site/data.json
+          python -c 'import json; p=json.load(open("site/data.json")); assert p["schemaVersion"]==1 and p["series"]'
+          find site -type f ! -name release.txt -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f1 > site/release.txt
+          LIVE=$(curl -fsS --max-time 15 "${SITE}release.txt?run=$GITHUB_RUN_ID" || true)
+          if [[ "$LIVE" == "$(cat site/release.txt)" ]]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "公開中の版と同じため再公開しません。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/configure-pages@v5
+        if: steps.hash.outputs.publish == 'true'
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.hash.outputs.publish == 'true'
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5.0.1
+        id: deployment
+
+  status:
+    needs: [build, deploy]
+    if: always() && needs.build.result == 'success' && needs.build.outputs.failed_sources != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Flag failed feeds without deleting published history
+        env:
+          FAILED: ${{ needs.build.outputs.failed_sources }}
+        run: |
+          echo "::error::前回の取得データを保持しました。今回取得できなかった出典: $FAILED"
+          exit 1

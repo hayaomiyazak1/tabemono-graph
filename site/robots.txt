@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://hayaomiyazak1.github.io/tabemono-graph/sitemap.xml
