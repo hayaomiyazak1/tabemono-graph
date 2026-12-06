@@ -4,7 +4,7 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const valid=v=>typeof v==="number"&&Number.isFinite(v), qty=v=>valid(v)?fmt.format(v):"—";
 const rising=v=>!valid(v)||v===0?"zero":v>0?"up":"down";
 const pct=v=>'<span class="'+rising(v)+'">'+(valid(v)?(v>0?"+":"")+fmt.format(v)+"%":"—")+"</span>";
-const freq=f=>({daily:"日次",weekly:"週次",monthly:"月次"}[f]||esc(f||"未確認"));
+const freq=f=>({daily:"日次",dekad:"旬別",weekly:"週次",monthly:"月次"}[f]||esc(f||"未確認"));
 const modeName=m=>m==="wholesale"?"卸売":"小売";
 function iso(v){const d=new Date(v);return v&&!Number.isNaN(+d)?dateFmt.format(d)+" JST":String(v??"未確認");}
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
@@ -45,7 +45,7 @@ function listings(rows){
  const start=(st.page-1)*pageSize;
  return table(rows.slice(start,start+pageSize))+(total>1?'<div class="pager" aria-label="一覧ページ"><span>'+qty(start+1)+'–'+qty(Math.min(start+pageSize,rows.length))+' / '+qty(rows.length)+'</span><button type="button" data-page="prev"'+(st.page<=1?' disabled':'')+'>前へ</button><button type="button" data-page="next"'+(st.page>=total?' disabled':'')+'>次へ</button></div>':"");
 }
-function period(s,d){if(!d)return "—";return s.frequency==="monthly"?String(d).slice(0,7):String(d);}
+function period(s,d){if(!d)return "—";if(s.frequency==="dekad")return String(d).slice(0,7)+" "+(d.slice(-2)==="10"?"上旬":d.slice(-2)==="20"?"中旬":"下旬");return s.frequency==="monthly"?String(d).slice(0,7):String(d);}
 function options(xs,value,all){return (all?'<option value="">'+esc(all)+'</option>':"")+xs.map(x=>{const [id,name]=Array.isArray(x)?x:[x,x];return '<option value="'+esc(id)+'"'+(id===value?" selected":"")+'>'+esc(name)+"</option>";}).join("");}
 const sorts=[["name","食材名"],["priceDown","価格：高い順"],["priceUp","価格：低い順"],["prevUp","前回比：値上がり順"],["prevDown","前回比：値下がり順"],["yoyUp","前年同期比：高い順"],["yoyDown","前年同期比：低い順"],["normalUp","平年比：高い順"],["normalDown","平年比：低い順"]];
 const select=(name,label,opts)=>'<label><span>'+label+'</span><select data-filter="'+name+'">'+opts+'</select></label>';
@@ -70,7 +70,7 @@ function latestByRegion(rows){
 }
 function nextCheck(source){
  const schedules={daily:[[18,17,[]],[21,47,[]]],weekly:[[17,37,[2,3]]],monthly:[[9,23,[5]],[14,53,[5,6]]]};
- const times=source.id==="maff-produce-wholesale"?[[17,27,[]],[20,29,[]]]:schedules[source.frequency];if(!times)return "未確認";
+ const times=source.id==="maff-produce-wholesale"?null:source.frequency==="dekad"?[[17,27,[]]]:schedules[source.frequency];if(!times)return source.id==="maff-produce-wholesale"?"手動のみ（接続制限）":"未確認";
  const now=Date.now(),tokyo=new Date(now+9*3600000),base=Date.UTC(tokyo.getUTCFullYear(),tokyo.getUTCMonth(),tokyo.getUTCDate());
  let next=[];
  for(let n=0;n<8;n++){const d=base+n*86400000;for(const [h,m,days] of times){if(days.length&&!days.includes(new Date(d).getUTCDay()))continue;const check=d+(h*60+m-540)*60000;if(check>now)next.push(check);}}
@@ -108,7 +108,7 @@ function chart(s){
  if(valid(normal))vals.push(normal);if(valid(prior))vals.push(prior);
  const low=Math.min(...vals),high=Math.max(...vals),pad=Math.max((high-low)*.08,low===high?Math.abs(high)*.03:0,.01),lo=Math.max(0,low-pad),hi=high+pad;
  const y=v=>b-(v-lo)/(hi-lo)*(b-t),x=d=>l+(Date.parse(d)-xmin)/(xmax-xmin||1)*(r-l);
- const limits={daily:10,weekly:16,monthly:45},groups=[[]];
+ const limits={daily:10,weekly:16,dekad:18,monthly:45},groups=[[]];
  for(const p of ps){const group=groups.at(-1),prev=group.at(-1);if(prev&&(Date.parse(p[0])-Date.parse(prev[0]))/86400000>(limits[s.frequency]||45))groups.push([]);groups.at(-1).push(p);}
  const paths=groups.map(segment=>{const points=sampling(segment,350).map(p=>[x(p[0]).toFixed(2),y(p[1]).toFixed(2)].join(","));
    if(points.length===1){const [cx,cy]=points[0].split(",");return '<circle class="last-dot" cx="'+cx+'" cy="'+cy+'" r="3"/>';}

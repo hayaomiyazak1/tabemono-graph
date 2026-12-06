@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 JST = ZoneInfo("Asia/Tokyo")
 TARGET = Path(__file__).resolve().parents[1] / "site" / "data.json"
-ADAPTERS = {"retail": "retail", "vegetables": "maff_vegetables", "wholesale": "wholesale", "maff-wholesale": "maff_wholesale"}
+ADAPTERS = {"retail": "retail", "vegetables": "maff_vegetables", "wholesale": "wholesale", "maff-wholesale": "maff_wholesale", "maff-dekad": "maff_dekad"}
 
 def number(value):
     return type(value) in (int, float) and math.isfinite(value) and 0 < value <= 10_000_000
@@ -26,7 +26,7 @@ def validate(series, source):
             raise ValueError("invalid series metadata")
         if item["id"] in ids or item["source"] != source["id"] or item["mode"] not in {"retail", "wholesale"}:
             raise ValueError("duplicate series or wrong source/type")
-        if item["frequency"] not in {"daily", "monthly", "weekly"} or not item["points"]:
+        if item["frequency"] not in {"daily", "monthly", "weekly", "dekad"} or not item["points"]:
             raise ValueError("invalid frequency or empty series")
         ids.add(item["id"])
         seen = set()
@@ -45,6 +45,9 @@ def year_average(points, target, year, frequency):
     comparable = [(d, p[1]) for d, p in points if d.year == year]
     if frequency == "monthly":
         selected = [(d, p) for d, p in comparable if d.month == target.month]
+    elif frequency == "dekad":
+        part = lambda d: min((d.day-1)//10,2)
+        selected = [(d, p) for d,p in comparable if d.month==target.month and part(d)==part(target)]
     else:
         ref = target.replace(year=year, day=28 if target.month == 2 and target.day == 29 else target.day)
         radius = 7 if frequency == "daily" else 3
@@ -61,7 +64,7 @@ def metrics(series):
     price = latest[1]
     previous = points[-2][1] if len(points) > 1 else None
     frequency = series["frequency"]
-    period_basis = {"monthly":"同月", "weekly":"同日の前後3日以内の最も近い調査週", "daily":"同日の前後7日間（取引日3日以上）の平均"}[frequency]
+    period_basis = {"monthly":"同月", "dekad":"同旬", "weekly":"同日の前後3日以内の最も近い調査週", "daily":"同日の前後7日間（取引日3日以上）の平均"}[frequency]
     history = [year_average(points, d, d.year-i, frequency) for i in range(1,6)]
     prior = latest[3] if len(latest) > 3 and latest[3] is not None else history[0]
     normal = latest[2] if len(latest) > 2 and latest[2] is not None else None
@@ -74,7 +77,7 @@ def metrics(series):
     def pct(p): return round(100*(price/p-1), 2) if p is not None else None
     return dict(latest=price, latestDate=d.isoformat(), previous=pct(previous[1]) if previous else None,
                 previousDate=previous[0] if previous else None, yoy=pct(prior), normal=pct(normal),
-                normalBasis=normal_basis, priorBasis="出典の公表前年同期価格" if len(latest)>3 and latest[3] is not None else "前年の" + period_basis,
+                normalBasis=normal_basis, priorBasis=series.get("officialPriorBasis","出典の公表前年同期価格") if len(latest)>3 and latest[3] is not None else "前年の" + period_basis,
                 normalPrice=round(normal, 2) if normal is not None else None, priorPrice=round(prior, 2) if prior is not None else None,
                 min=low[1], minDate=low[0], max=high[1], maxDate=high[0])
 
