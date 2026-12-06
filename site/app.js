@@ -22,7 +22,8 @@ const sourceRef=(url,label)=>safeHref(url)?'<a href="'+safeHref(url)+'" target="
 const sourceLink=s=>safeHref(s.url)?'<a href="'+safeHref(s.url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.name||s.id)+'</a>':esc(s.name||s.id||"未記載");
 const href=s=>"#item/"+encodeURIComponent(s.id);
 const normalizeSearch=text=>text.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
-const searchText=s=>normalizeSearch([s.name,s.qualifier,s.category,s.region,s.unit].join(" "));
+const aliases={"大根":"だいこん","白菜":"はくさい","玉ねぎ":"たまねぎ","たまねぎ":"玉葱","長ねぎ":"ながねぎ","長芋":"ながいも","牛肉":"ぎゅうにく","豚肉":"ぶたにく","鶏肉":"とりにく","鶏卵":"けいらん たまご","卵":"たまご","大葉":"おおば","鮭":"さけ しゃけ","鯖":"さば","鯵":"あじ","鰯":"いわし","鰤":"ぶり","鰹":"かつお","鱈":"たら","鮪":"まぐろ","海老":"えび","烏賊":"いか","蛸":"たこ","梨":"なし","桃":"もも"};
+const searchText=s=>normalizeSearch([s.name,s.qualifier,s.category,s.region,s.unit,...Object.entries(aliases).filter(([key])=>s.name.includes(key)).map(([,word])=>word)].join(" "));
 const distinct=a=>Array.from(new Set(a.filter(Boolean)));
 const route=()=>{const [page,id]=location.hash.slice(1).split("/");try{return [page||"market",decodeURIComponent(id||"")];}catch{return ["market",""];}};
 function star(s){return '<button class="watch-star" type="button" data-watch="'+esc(s.id)+'" aria-label="'+esc(s.name)+(watch.has(s.id)?"をウォッチから外す":"をウォッチに追加")+'" aria-pressed="'+watch.has(s.id)+'">'+(watch.has(s.id)?"★":"☆")+'</button>';}
