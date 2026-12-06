@@ -10,7 +10,7 @@ function iso(v){const d=new Date(v);return v&&!Number.isNaN(+d)?dateFmt.format(d
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
 let saved=read("tg-watch",[]);if(!Array.isArray(saved))saved=[];
-const watch=new Set(saved), st={mode:"retail",source:"",region:"",category:"",query:"",sort:"name",range:"all",page:1};
+const watch=new Set(saved), st={mode:"retail",source:"",region:"",category:"",query:"",sort:"name",basis:"prev",range:"all",page:1};
 let payload={series:[],sources:[]}, loadState="pending";
 const sourceOf=s=>payload.sources.find(x=>x.id===s.source)||{};
 const latestDate=s=>s.metrics?.latestDate||s.points?.at(-1)?.[0];
@@ -34,9 +34,27 @@ function spark(s){
  const coords=ps.map((p,i)=>[(3+i*70/(ps.length-1)).toFixed(1),(hi===lo?12:21-18*(p[1]-lo)/(hi-lo)).toFixed(1)]);
  return '<svg class="spark" viewBox="0 0 76 24" aria-hidden="true"><polyline class="line" points="'+coords.map(p=>p.join(",")).join(" ")+'"/></svg>';
 }
+const comparisons={
+ prev:{key:"previous",name:"前回公表比",short:"前回比"},
+ yoy:{key:"yoy",name:"前年同期比",short:"前年比"},
+ normal:{key:"normal",name:"平年比",short:"平年比"}
+};
+const headers={
+ name:{label:"食材",asc:"name",desc:"nameDesc"},
+ price:{label:"価格",asc:"priceUp",desc:"priceDown",first:"priceDown"},
+ ...Object.fromEntries(Object.entries(comparisons).map(([key,c])=>[key,{label:c.short,asc:key+"Down",desc:key+"Up",first:key+"Up"}]))
+};
+function sortHead(key){
+ const h=headers[key],asc=st.sort===h.asc,desc=st.sort===h.desc,active=asc||desc;
+ return '<th role="columnheader" scope="col"'+(active?' aria-sort="'+(asc?'ascending':'descending')+'"':"")+'><button type="button" class="sort-head" data-column="'+key+'" aria-label="'+(comparisons[key]?.name||h.label)+'で並べ替え">'+h.label+' <span aria-hidden="true">'+(asc?'↑':desc?'↓':'↕')+'</span></button></th>';
+}
+function deltaCell(s,key){
+ const c=comparisons[key],v=m(s,c.key),active=key===st.basis,extreme=active&&valid(v)&&Math.abs(v)>=10;
+ return '<td role="cell" class="cell-'+key+(active?' compared':'')+'"><span class="mobile-label">'+c.short+'</span><span class="delta-value'+(extreme?' delta-strong '+rising(v):'')+'">'+(extreme?'<span aria-label="'+(v>0?'高騰':'値崩れ')+'">'+(v>0?'▲':'▼')+'</span> ':"")+pct(v)+'</span></td>';
+}
 function table(rows){
  if(!rows.length)return '<p class="empty">条件に合う食材はありません。</p>';
- return '<div class="table-wrap" role="region" aria-label="食材価格一覧。横にスクロールできます。" tabindex="0"><table><thead><tr><th scope="col">保存</th><th scope="col">食材</th><th scope="col">最新価格・単位</th><th scope="col">前回公表比</th><th scope="col">前年同期比</th><th scope="col">平年比</th><th scope="col">推移</th><th scope="col">対象日・月</th></tr></thead><tbody>'+rows.map(s=>'<tr><td>'+star(s)+'</td><td><a class="food" href="'+href(s)+'">'+esc(s.name)+'</a><small title="'+esc(s.qualifier||"")+'">'+esc([regionOf(s),freq(s.frequency),s.qualifier].filter(Boolean).join(" · "))+'</small></td><td><strong>'+qty(latestPrice(s))+'</strong><span class="price-unit">'+esc(s.unit)+'</span></td><td>'+pct(m(s,"previous"))+'</td><td>'+pct(m(s,"yoy"))+'</td><td>'+pct(m(s,"normal"))+'</td><td>'+spark(s)+'</td><td>'+esc(period(s,latestDate(s)))+'</td></tr>').join("")+'</tbody></table></div>';
+ return '<div class="table-wrap" role="region" aria-label="食材価格一覧" tabindex="-1"><table class="prices" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">保存</th>'+["name","price","prev","yoy","normal"].map(sortHead).join("")+'<th role="columnheader" scope="col">推移</th><th role="columnheader" scope="col">対象期</th></tr></thead><tbody role="rowgroup">'+rows.map(s=>'<tr role="row" data-series="'+esc(s.id)+'"><td role="cell" class="cell-save">'+star(s)+'</td><td role="cell" class="cell-title"><a class="food" href="'+href(s)+'">'+esc(s.name)+'</a><small title="'+esc(s.qualifier||"")+'">'+esc([regionOf(s),freq(s.frequency),s.qualifier].filter(Boolean).join(" · "))+'</small></td><td role="cell" class="cell-price"><strong>'+qty(latestPrice(s))+'</strong><span class="price-unit">'+esc(s.unit)+'</span></td>'+Object.keys(comparisons).map(k=>deltaCell(s,k)).join("")+'<td role="cell" class="cell-spark">'+spark(s)+'</td><td role="cell" class="cell-date">'+esc(period(s,latestDate(s)))+'</td></tr>').join("")+'</tbody></table></div>';
 }
 const pageSize=45;
 function listings(rows){
@@ -47,8 +65,18 @@ function listings(rows){
 }
 function period(s,d){if(!d)return "—";if(s.frequency==="dekad")return String(d).slice(0,7)+" "+(d.slice(-2)==="10"?"上旬":d.slice(-2)==="20"?"中旬":"下旬");return s.frequency==="monthly"?String(d).slice(0,7):String(d);}
 function options(xs,value,all){return (all?'<option value="">'+esc(all)+'</option>':"")+xs.map(x=>{const [id,name]=Array.isArray(x)?x:[x,x];return '<option value="'+esc(id)+'"'+(id===value?" selected":"")+'>'+esc(name)+"</option>";}).join("");}
-const sorts=[["name","食材名"],["priceDown","価格：高い順"],["priceUp","価格：低い順"],["prevUp","前回比：値上がり順"],["prevDown","前回比：値下がり順"],["yoyUp","前年同期比：高い順"],["yoyDown","前年同期比：低い順"],["normalUp","平年比：高い順"],["normalDown","平年比：低い順"]];
+const sorts=[["name","食材名：昇順"],["nameDesc","食材名：降順"],["priceDown","価格：高い順"],["priceUp","価格：低い順"],["prevUp","前回比：値上がり順"],["prevDown","前回比：値下がり順"],["yoyUp","前年同期比：高い順"],["yoyDown","前年同期比：低い順"],["normalUp","平年比：高い順"],["normalDown","平年比：低い順"]];
 const select=(name,label,opts)=>'<label><span>'+label+'</span><select data-filter="'+name+'">'+opts+'</select></label>';
+function trendSort(){
+ return '<div class="trend-sort" role="group" aria-label="値動きの並べ替え">'+select("basis","比較基準",options(Object.entries(comparisons).map(([k,c])=>[k,c.name]),st.basis))
+ +'<button type="button" class="trend-up" data-trend="Up" aria-pressed="'+(st.sort===st.basis+"Up")+'">↑ 高騰順</button>'
+ +'<button type="button" class="trend-down" data-trend="Down" aria-pressed="'+(st.sort===st.basis+"Down")+'">↓ 値崩れ順</button></div>';
+}
+function setSort(value){
+ st.sort=value;st.page=1;
+ const key=Object.keys(comparisons).find(key=>value===key+"Up"||value===key+"Down");
+ if(key)st.basis=key;
+}
 function seriesBase(w){return payload.series.filter(s=>s.mode===st.mode&&(!w||watch.has(s.id)));}
 function currentRows(w){
  const q=normalizeSearch(st.query.trim());
@@ -56,7 +84,7 @@ function currentRows(w){
  const sort={priceDown:[latestPrice,-1],priceUp:[latestPrice,1],prevDown:[s=>m(s,"previous"),1],prevUp:[s=>m(s,"previous"),-1],yoyDown:[s=>m(s,"yoy"),1],yoyUp:[s=>m(s,"yoy"),-1],normalDown:[s=>m(s,"normal"),1],normalUp:[s=>m(s,"normal"),-1]}[st.sort];
  return rows.sort((a,b)=>{
    if(sort){const [get,dir]=sort,av=get(a),bv=get(b);if(valid(av)&&valid(bv)&&av!==bv)return dir*(av-bv);if(valid(av)!==valid(bv))return valid(av)?-1:1;}
-   return a.name.localeCompare(b.name,"ja")||a.id.localeCompare(b.id);
+   return (st.sort==="nameDesc"?-1:1)*a.name.localeCompare(b.name,"ja")||a.id.localeCompare(b.id);
  });
 }
 function stats(rows){return '<div class="stats" aria-label="カテゴリー別の前回公表比">'+distinct(rows.map(s=>s.category)).map(c=>{
@@ -89,7 +117,7 @@ function market(w){
  const heading=w?"ウォッチリスト":"食材の値段を、株価のように。";
  return '<div class="hero"><div><p class="eyebrow">TABEMONO GRAPH / '+(w?"WATCHLIST":"MARKET DATA")+'</p><h1>'+heading+'</h1><p>'+(w?"端末に保存した食材の価格を確認できます。":"公的統計から、食材のいまの値段と、季節を踏まえた値動きを。")+'</p></div><div class="modes" role="group" aria-label="価格種別">'+["retail","wholesale"].map(m=>'<button type="button" data-mode="'+m+'" aria-pressed="'+(st.mode===m)+'">'+modeName(m)+'価格</button>').join("")+'</div></div>'
  +(w?"":'<div id="overview">'+stats(rows)+rankings(rows)+'</div>')
- +'<section class="list" aria-labelledby="list-title"><div class="list-head"><h2 id="list-title">'+modeName(st.mode)+'価格一覧 <small class="muted" id="row-count">'+rows.length+'系列</small></h2><div class="controls">'+select("source","統計",options(src.map(id=>[id,payload.sources.find(s=>s.id===id)?.name||id]),st.source,"すべての統計"))+select("region","地域",options(distinct(regional.map(regionOf)),st.region,"すべての地域"))+select("category","カテゴリー",options(distinct(categorical.map(s=>s.category)),st.category,"すべての食材"))+select("sort","並べ替え",options(sorts,st.sort))+'<label><span>検索</span><input data-search type="search" placeholder="例：キャベツ" value="'+esc(st.query)+'"></label><button class="export" data-export type="button">表示中のCSV</button></div><p class="list-meta">「—」は比較に必要な観測がありません。異なる単位・頻度・統計は合成せず、それぞれ表示します'+(st.sort.startsWith("price")?"（価格順は表示単位が異なる場合も額面順）。":"。")+'</p></div><div id="table-body">'+listings(rows)+'</div></section>'
+ +'<section class="list" aria-labelledby="list-title"><div class="list-head"><h2 id="list-title">'+modeName(st.mode)+'価格一覧 <small class="muted" id="row-count">'+rows.length+'系列</small></h2>'+trendSort()+'<div class="controls">'+select("source","統計",options(src.map(id=>[id,payload.sources.find(s=>s.id===id)?.name||id]),st.source,"すべての統計"))+select("region","地域",options(distinct(regional.map(regionOf)),st.region,"すべての地域"))+select("category","カテゴリー",options(distinct(categorical.map(s=>s.category)),st.category,"すべての食材"))+select("sort","並べ替え",options(sorts,st.sort))+'<label><span>検索</span><input data-search type="search" placeholder="例：キャベツ" value="'+esc(st.query)+'"></label><button class="export" data-export type="button">表示中のCSV</button></div><p class="list-meta">▲・▼は選んだ基準で10%以上の上昇・下落。「—」は比較データなし'+(st.sort.startsWith("price")?"（価格順は表示単位が異なる場合も額面順）。":"。")+'</p></div><div id="table-body">'+listings(rows)+'</div></section>'
  +(w?"":releases(src));
 }
 const ranges=[["1","1か月"],["3","3か月"],["6","6か月"],["12","1年"],["36","3年"],["60","5年"],["all","全期間"]];
@@ -158,7 +186,7 @@ const theme=document.getElementById("theme"),themes=["auto","light","dark"];
 let themeName=read("tg-theme","auto");if(!themes.includes(themeName))themeName="auto";
 function applyTheme(){document.documentElement.dataset.theme=themeName;const labels={auto:"端末設定に合わせる",light:"ライト",dark:"ダーク"};theme.textContent={auto:"◐",light:"☀",dark:"☾"}[themeName];theme.setAttribute("aria-label","表示テーマを切り替え。現在："+labels[themeName]);theme.title=labels[themeName];}
 applyTheme(); theme.addEventListener("click",()=>{themeName=themes[(themes.indexOf(themeName)+1)%3];save("tg-theme",themeName);applyTheme();});
-root.addEventListener("change",e=>{const k=e.target.dataset.filter;if(k){st[k]=e.target.value;st.page=1;if(k==="source"){st.region="";st.category="";}if(k==="region")st.category="";render();root.querySelector('[data-filter="'+k+'"]')?.focus();}});
+root.addEventListener("change",e=>{const k=e.target.dataset.filter;if(k){const value=e.target.value;if(k==="sort"){setSort(value);}else if(k==="basis"){const active=["Up","Down"].find(dir=>st.sort===st.basis+dir);st.basis=value;if(active)setSort(value+active);}else{st[k]=value;}st.page=1;if(k==="source"){st.region="";st.category="";}if(k==="region")st.category="";render();root.querySelector('[data-filter="'+k+'"]')?.focus();}});
 root.addEventListener("input",e=>{
  if(!e.target.matches("[data-search]"))return;st.query=e.target.value;st.page=1;
  const w=route()[0]==="watch",rows=currentRows(w);
@@ -168,6 +196,8 @@ root.addEventListener("input",e=>{
 root.addEventListener("click",async e=>{
  const btn=e.target.closest("button");if(!btn)return;
  const [page,id]=route(),s=page==="item"?payload.series.find(s=>s.id===id):null,d=btn.dataset;
+ if(d.trend){setSort(st.basis+d.trend);render();root.querySelector('[data-trend="'+d.trend+'"]')?.focus();return;}
+ if(d.column){const h=headers[d.column];setSort(st.sort===h.asc?h.desc:st.sort===h.desc?h.asc:h.first||h.asc);render();root.querySelector('[data-column="'+d.column+'"]')?.focus();return;}
  if(d.mode){Object.assign(st,{mode:d.mode,source:"",region:"",category:"",query:"",page:1});render();root.querySelector('[data-mode="'+d.mode+'"]')?.focus();}
  if(d.watch){if(watch.has(d.watch))watch.delete(d.watch);else watch.add(d.watch);save("tg-watch",Array.from(watch));if(page==="watch"){render();root.querySelector('[data-mode][aria-pressed=true]')?.focus();}else{let current=payload.series.find(s=>s.id===d.watch);if(current){btn.outerHTML=star(current);Array.from(root.querySelectorAll("[data-watch]")).find(el=>el.dataset.watch===d.watch)?.focus();}}}
  if(d.page){st.page+=d.page==="next"?1:-1;const container=root.querySelector("#table-body");container.innerHTML=listings(currentRows(page==="watch"));const target=container.querySelector('[data-page="'+d.page+'"]:not([disabled])')||container.querySelector('.table-wrap');target?.focus({preventScroll:true});container.scrollIntoView({block:"nearest"});}

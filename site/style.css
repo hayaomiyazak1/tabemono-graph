@@ -11,3 +11,44 @@ main.wrap{min-height:70vh;padding:24px 0 40px}.hero{border:1px solid var(--line)
 .rank-line a small{display:block;font-size:9px;font-weight:550}
 @media(max-width:720px){.ranks{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:min(260px,84%);overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}.ranks .panel{scroll-snap-align:start}}
 .pager{display:flex;justify-content:flex-end;align-items:center;background:var(--shade);gap:10px;padding:9px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+
+/* Compact price list and one-click movement sorts. */
+.wrap{width:min(1000px,100% - 32px)}
+.trend-sort{display:flex;align-items:flex-end;gap:7px;flex-wrap:wrap;margin-top:10px}
+.trend-sort label span{display:block;color:var(--muted);font-size:10px}
+.trend-sort button,.trend-sort select{white-space:nowrap;font-size:13px}
+.trend-sort .trend-up:not([aria-pressed=true]){color:var(--red)}
+.trend-sort .trend-down:not([aria-pressed=true]){color:var(--green)}
+.controls label{min-width:0}.controls select[data-filter=source]{max-width:200px}
+.prices th,.prices td{padding:5px 7px}.prices th:first-child,.prices td:first-child{padding-right:0}
+.prices th:nth-child(2),.prices td:nth-child(2){position:static;min-width:0}
+.prices td small{max-width:min(23vw,215px)}
+.prices .cell-date{font-size:11px;color:var(--muted)}
+.prices .spark{width:54px;height:20px}
+.sort-head{padding:3px 0 3px 2px;border:0;background:transparent;color:inherit;font:inherit;white-space:nowrap}
+.sort-head span{font-size:10px}.prices th[aria-sort] .sort-head{color:var(--brand)}
+.delta-value{display:inline-block;white-space:nowrap}.delta-strong{font-weight:800;padding:1px 4px;border-radius:5px;background:color-mix(in srgb,currentColor 11%,transparent)}
+.delta-strong>span:first-child{font-size:9px}
+.mobile-label{display:none}
+@media(max-width:720px){
+ .wrap{width:calc(100% - 24px)}
+ .table-wrap{overflow:visible}
+ .prices{display:block;white-space:normal}
+ .prices thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+ .prices thead button{visibility:hidden}
+ .prices tbody{display:block}
+ .prices tbody tr{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr);
+   grid-template-areas:"save title title price" ". date date spark" ". prev yoy normal";padding:7px 8px 8px;gap:1px 4px;border-top:1px solid var(--line);align-items:center}
+ .prices tbody td{min-width:0;width:auto;padding:0;border:0;background:transparent}
+ .prices td:first-child{width:auto}.prices tr:hover td{background:transparent}
+ .prices td small{max-width:100%;white-space:nowrap}
+ .prices .cell-save{grid-area:save}.prices .cell-title{grid-area:title}
+ .prices .cell-price{grid-area:price;text-align:right;line-height:1.15}.prices .price-unit{display:block;padding:2px 0 0}
+ .prices .cell-date{grid-area:date;text-align:left}.prices .cell-spark{grid-area:spark;text-align:right}
+ .prices .cell-prev{grid-area:prev}.prices .cell-yoy{grid-area:yoy}.prices .cell-normal{grid-area:normal}
+ .prices td:is(.cell-prev,.cell-yoy,.cell-normal){text-align:left;padding-top:2px;font-size:12px;white-space:nowrap}
+ .prices .delta-strong{padding:0 2px}
+ .mobile-label{display:block;font-size:9px;color:var(--muted);line-height:1.3}
+ .compared .mobile-label{color:var(--brand);font-weight:700}
+ .prices .watch-star{min-width:24px}
+}
